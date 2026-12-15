@@ -100,6 +100,23 @@ function handleElementEmbed(path: AstPath<WrappedNode>, options: Options): Embed
       };
     }
 
+    // Blade constructs that neither path above takes on split the script into text
+    // fragments. Formatting each fragment as a program of its own rewrites some of
+    // them: the text between two quoted echoes, `", "`, comes back as `", ";`, and
+    // the `;` after an echo that ends a statement is dropped. Print the content as
+    // it is written instead. Ignore ranges keep their own handling, which leaves
+    // their content untouched.
+    if (
+      node.tagName !== "style" &&
+      node.children.length > 1 &&
+      node.children.some((child) => isBladeConstructChild(child, "script")) &&
+      !node.children.some((child) => child.kind === NodeKind.IgnoreRange)
+    ) {
+      return (_textToDoc: (text: string, options: Options) => Promise<Doc>, print: EmbedPrint) => {
+        return embedUnparsedRawContentElement(path, options, print);
+      };
+    }
+
     const parser = inferElementParser(node, options);
     if (
       parser &&

@@ -116,14 +116,14 @@ exports[`validation/laravel-documentation-fixtures > formats docs_12.blade.php (
 
 exports[`validation/laravel-documentation-fixtures > formats docs_13.blade.php (snapshot + idempotent + no-loss) 1`] = `
 "<script>
-  var app ={{ Illuminate\\Support\\Js::from($array) }}
+  var app = {{ Illuminate\\Support\\Js::from($array) }};
 </script>
 "
 `;
 
 exports[`validation/laravel-documentation-fixtures > formats docs_14.blade.php (snapshot + idempotent + no-loss) 1`] = `
 "<script>
-  var app ={{ Js::from($array) }}
+  var app = {{ Js::from($array) }};
 </script>
 "
 `;
