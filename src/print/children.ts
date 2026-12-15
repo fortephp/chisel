@@ -144,8 +144,18 @@ function printBetweenLine(prev: WrappedNode, next: WrappedNode): Doc {
 
   // Escaped blade prefixes (e.g. @@, @{{, @{!!) must stay attached to
   // the following construct/text to preserve semantics.
-  if (prev.kind === NodeKind.NonOutput || next.kind === NodeKind.NonOutput) {
+  if (prev.kind === NodeKind.NonOutput) {
     return "";
+  }
+
+  // Whitespace before an escape is kept: Blade only treats "@@if" as an escape
+  // when it doesn't follow a word character, so "Text@@if" compiles "@if".
+  if (next.kind === NodeKind.NonOutput) {
+    const between = getSourceBetween(prev, next);
+    if (/[\r\n]/u.test(between) && !isTextLikeNode(prev)) {
+      return hardline;
+    }
+    return prev.hasTrailingSpaces || /\s/u.test(between) ? line : "";
   }
 
   // Case 1: Both text-like - respect trailing space sensitivity.
