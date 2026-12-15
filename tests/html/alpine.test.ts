@@ -100,4 +100,24 @@ describe("html/alpine", () => {
 
     await formatEqual(input, input);
   });
+
+  it("keeps x-mask patterns as written", async () => {
+    // Alpine reads x-mask as a literal pattern, not JavaScript: "9999-999" must not
+    // become the subtraction "9999 - 999".
+    for (const mask of ["9999-999", "99/99/9999", "aa-9999", "(999) 999-9999"]) {
+      await formatEqual(`<input x-mask="${mask}" />\n`, `<input x-mask="${mask}" />\n`);
+    }
+
+    await formatEqual(
+      `<input x-mask.fill="99/99/9999" />\n`,
+      `<input x-mask.fill="99/99/9999" />\n`,
+    );
+  });
+
+  it("still formats x-mask:dynamic as an expression", async () => {
+    await formatEqual(
+      `<input x-mask:dynamic="$input.startsWith('34')?'9999':'99'" />\n`,
+      `<input x-mask:dynamic="$input.startsWith('34') ? '9999' : '99'" />\n`,
+    );
+  });
 });
