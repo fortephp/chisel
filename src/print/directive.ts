@@ -694,8 +694,19 @@ function getDirectiveBranchEnd(directive: WrappedNode): number {
 function printBetweenLine(prev: WrappedNode, next: WrappedNode): Doc {
   // Escaped blade prefixes (e.g. @@, @{{, @{!!) must stay attached to
   // the following construct/text to preserve semantics.
-  if (prev.kind === NodeKind.NonOutput || next.kind === NodeKind.NonOutput) {
+  if (prev.kind === NodeKind.NonOutput) {
     return "";
+  }
+
+  // Whitespace before an escape is kept: Blade only treats "@@if" as an escape
+  // when it doesn't follow a word character, so "Text@@if" compiles "@if".
+  if (next.kind === NodeKind.NonOutput) {
+    // As with echoes below, keep a line break and otherwise a plain space.
+    const between = getSourceBetween(prev, next);
+    if (/[\r\n]/u.test(between) || next.startLine > prev.endLine) {
+      return hardline;
+    }
+    return prev.hasTrailingSpaces || /\s/u.test(between) ? " " : "";
   }
 
   const sourceBetween = getSourceBetween(prev, next);

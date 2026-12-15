@@ -102,12 +102,13 @@ exports[`validation/laravel-documentation-fixtures > formats docs_10.blade.php (
 exports[`validation/laravel-documentation-fixtures > formats docs_11.blade.php (snapshot + idempotent + no-loss) 1`] = `
 "<h1>Laravel</h1>
 
-Hello,@{{ name }}.
+Hello, @{{ name }}.
 "
 `;
 
 exports[`validation/laravel-documentation-fixtures > formats docs_12.blade.php (snapshot + idempotent + no-loss) 1`] = `
-"{{-- Blade template --}}@@if()
+"{{-- Blade template --}}
+@@if()
 
 <!-- HTML output -->
 @if ()
