@@ -141,6 +141,13 @@ function getAlpineDirectiveInfo(name: string): AlpineDirectiveInfo | null {
     return { kind: "expression", name };
   }
 
+  // Alpine reads an "x-mask" value as a literal pattern, not JavaScript: "9999-999"
+  // would otherwise come back as the subtraction "9999 - 999" and break the mask.
+  // Only "x-mask:dynamic" takes an expression.
+  if (lower === "x-mask" || lower.startsWith("x-mask.")) {
+    return null;
+  }
+
   for (const [directive, kind] of ALPINE_DIRECTIVES) {
     if (
       lower === directive ||
