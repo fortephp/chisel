@@ -109,7 +109,9 @@ function handleElementEmbed(path: AstPath<WrappedNode>, options: Options): Embed
     if (
       node.tagName !== "style" &&
       node.children.length > 1 &&
-      node.children.some((child) => isBladeConstructChild(child, "script")) &&
+      node.children.some(
+        (child) => isBladeConstructChild(child, "script") || child.kind === NodeKind.NonOutput,
+      ) &&
       !node.children.some((child) => child.kind === NodeKind.IgnoreRange)
     ) {
       return (_textToDoc: (text: string, options: Options) => Promise<Doc>, print: EmbedPrint) => {

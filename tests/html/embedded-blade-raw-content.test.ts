@@ -1747,6 +1747,26 @@ content:@foo($x)}
     expect(output).toContain("{{ Js::from($array) }};");
   });
 
+  it("keeps escaped directives in scripts as written", async () => {
+    // The escaping "@" splits the script into fragments as well, and printing them
+    // separately lost the space before "@@" and indented further on every pass.
+    const input = `<script>
+    // the @@ here
+    const s = "Use @@if please";
+    const o = {
+        on: '@@click',
+        b: 2,
+    };
+</script>
+`;
+
+    const output = await formatWithPasses(input, {}, { passes: 3, assertIdempotent: true });
+
+    expect(output).toContain("// the @@ here");
+    expect(output).toContain('const s = "Use @@if please";');
+    expect(output).toMatch(/on: '@@click',\n\s*b: 2,/u);
+  });
+
   it("stably formats raw echos in style and script blocks", async () => {
     const input = `<style>
         {!! Vite::content('resources/css/app.css') !!}
