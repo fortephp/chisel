@@ -196,17 +196,22 @@ const isTextLikeNode = isWhitespaceTextLikeNode;
 const IGNORE_FIRST_LF_TAGS = new Set(["pre", "textarea", "listing"]);
 
 function removeIgnorableFirstLf(node: WrappedNode): void {
+  // Blade constructs in the opening tag (e.g. "@class(...)") are still children at
+  // this stage, before promoteOpeningTagChildrenToAttrs, so skip past them to the
+  // first child of the content.
+  const index = node.children.findIndex((child) => !isOpeningTagContextChild(node, child));
+
   if (
     node.kind === NodeKind.Element &&
     IGNORE_FIRST_LF_TAGS.has(node.fullName.toLowerCase()) &&
-    node.children.length > 0 &&
-    node.children[0].kind === NodeKind.Text &&
-    node.children[0].rawText[0] === "\n"
+    index !== -1 &&
+    node.children[index].kind === NodeKind.Text &&
+    node.children[index].rawText[0] === "\n"
   ) {
-    const text = node.children[0];
+    const text = node.children[index];
     if (text.rawText.length === 1) {
       // The entire text node was just "\n" - remove it.
-      node.children.splice(0, 1);
+      node.children.splice(index, 1);
     } else {
       // Strip the leading "\n" from the text content.
       text.rawText = text.rawText.slice(1);
