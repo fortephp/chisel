@@ -1716,6 +1716,53 @@ content:@foo($x)}
     await formatEqual(input, expected, phpSafe);
   });
 
+  it("keeps the semicolon after a directive chain of plain values in a style declaration", async () => {
+    const input = `<style>
+.card {
+    padding: @if($dense) 0.25rem @else 0.5rem @endif;
+    margin: 0;
+}
+</style>
+`;
+
+    const expected = `<style>
+  .card {
+    padding:
+      @if ($dense)
+        0.25rem
+      @else
+        0.5rem
+      @endif
+      ;
+    margin: 0;
+  }
+</style>
+`;
+
+    await formatEqual(input, expected, phpSafe);
+  });
+
+  it("does not merge a declaration into the next one when its value is a directive chain", async () => {
+    // Without the semicolon, "padding: 1px color: red;" is one invalid declaration and
+    // the browser drops the color as well.
+    const snippet = `<style>
+.card { padding: @if($dense) 1px @else 2px @endif; color: red; }
+.brand { color: @if($brand) red @endif; }
+</style>
+`;
+
+    for (let depth = 0; depth <= 3; depth++) {
+      const input = depth === 0 ? snippet : wrapInDiv(snippet, depth);
+      const output = await formatWithPasses(input, phpSafe, {
+        passes: 4,
+        assertIdempotent: true,
+      });
+
+      expect(output).toMatch(/@endif\n\s*;\n\s*color: red;/u);
+      expect(output).toMatch(/red\n\s*@endif\n\s*;\n\s*\}/u);
+    }
+  });
+
   it("stably formats raw echos in style and script blocks", async () => {
     const input = `<style>
         {!! Vite::content('resources/css/app.css') !!}

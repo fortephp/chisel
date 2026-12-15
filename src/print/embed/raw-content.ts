@@ -1420,8 +1420,16 @@ function normalizeStyleStandaloneSemicolonLines(value: string): string {
 
         if (candidate.endsWith(":")) {
           inValueContext = true;
+          break;
         }
-        break;
+
+        // A statement boundary means the directive chain is not part of a declaration's value.
+        if (candidate.endsWith(";") || candidate.endsWith("{") || candidate.endsWith("}")) {
+          break;
+        }
+
+        // Anything else is a plain value inside the directive chain (e.g. "0.25rem" between
+        // "@if" and "@else"), so keep looking for the declaration it belongs to.
       }
 
       if (inValueContext) {
