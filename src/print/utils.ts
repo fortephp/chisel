@@ -1,5 +1,6 @@
 import type { Options } from "prettier";
 import type { WrappedNode } from "../types.js";
+import { isConstructStart, scanConstruct } from "../tree/construct-scanner.js";
 import { NodeKind } from "../tree/types.js";
 import { TokenType } from "../lexer/types.js";
 import { HTML_ELEMENT_ATTRIBUTES } from "../html-data.js";
@@ -23,14 +24,6 @@ export interface AttributeNamePart {
   kind: AttributeNamePartKind;
   text: string;
 }
-
-const VALUE_CONSTRUCT_END: Readonly<Record<number, number>> = {
-  [TokenType.EchoStart]: TokenType.EchoEnd,
-  [TokenType.RawEchoStart]: TokenType.RawEchoEnd,
-  [TokenType.TripleEchoStart]: TokenType.TripleEchoEnd,
-  [TokenType.PhpTagStart]: TokenType.PhpTagEnd,
-  [TokenType.PhpBlockStart]: TokenType.PhpBlockEnd,
-};
 
 type AttributeValueRange = {
   hasValue: boolean;
@@ -507,35 +500,9 @@ export function getAttributeNameParts(node: WrappedNode): AttributeNamePart[] {
 
   for (let i = tokenStart; i < tokenEnd; i++) {
     const token = br.tokens[i];
-    if (
-      token.type === TokenType.EchoStart ||
-      token.type === TokenType.RawEchoStart ||
-      token.type === TokenType.TripleEchoStart ||
-      token.type === TokenType.PhpTagStart ||
-      token.type === TokenType.PhpBlockStart
-    ) {
-      const endType =
-        token.type === TokenType.EchoStart
-          ? TokenType.EchoEnd
-          : token.type === TokenType.RawEchoStart
-            ? TokenType.RawEchoEnd
-            : token.type === TokenType.TripleEchoStart
-              ? TokenType.TripleEchoEnd
-              : token.type === TokenType.PhpTagStart
-                ? TokenType.PhpTagEnd
-                : TokenType.PhpBlockEnd;
-      const start = token.start;
-      let end = token.end;
-
-      i++;
-      while (i < tokenEnd) {
-        const current = br.tokens[i];
-        end = current.end;
-        if (current.type === endType) {
-          break;
-        }
-        i++;
-      }
+    if (isConstructStart(token.type)) {
+      const [next] = scanConstruct(br.tokens, i, tokenEnd);
+      i = next - 1;
 
       parts.push({
         kind:
@@ -548,7 +515,7 @@ export function getAttributeNameParts(node: WrappedNode): AttributeNamePart[] {
                 : token.type === TokenType.PhpTagStart
                   ? "php_tag"
                   : "php_block",
-        text: br.source.slice(start, end),
+        text: br.source.slice(token.start, br.tokens[i].end),
       });
       continue;
     }
@@ -697,14 +664,10 @@ export function getAttributeValueKind(node: WrappedNode): AttributeValueKind {
       continue;
     }
 
-    const endType = VALUE_CONSTRUCT_END[token.type];
-
-    if (endType !== undefined) {
+    if (isConstructStart(token.type)) {
       hasDynamic = true;
-      i++;
-      while (i < range.end && br.tokens[i].type !== endType) {
-        i++;
-      }
+      const [next] = scanConstruct(br.tokens, i, range.end);
+      i = next - 1;
       continue;
     }
 

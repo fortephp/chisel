@@ -1,6 +1,7 @@
 import type { AstPath, Doc, Options } from "prettier";
 import { doc } from "prettier";
 import type { WrappedNode } from "../types.js";
+import { scanConstruct } from "../tree/construct-scanner.js";
 import { NodeKind } from "../tree/types.js";
 import { TokenType } from "../lexer/types.js";
 import { HTML_TAGS } from "../html-data.js";
@@ -854,17 +855,15 @@ function getAttributeValueTokenRange(node: WrappedNode): AttributeValueTokenRang
   return { start: valueStart + 1, end: valueEnd };
 }
 
-function getEchoConstructInfo(
-  tokenType: TokenType,
-): { open: string; close: string; endType: TokenType } | null {
+function getEchoConstructInfo(tokenType: TokenType): { open: string; close: string } | null {
   if (tokenType === TokenType.EchoStart) {
-    return { open: "{{", close: "}}", endType: TokenType.EchoEnd };
+    return { open: "{{", close: "}}" };
   }
   if (tokenType === TokenType.RawEchoStart) {
-    return { open: "{!!", close: "!!}", endType: TokenType.RawEchoEnd };
+    return { open: "{!!", close: "!!}" };
   }
   if (tokenType === TokenType.TripleEchoStart) {
-    return { open: "{{{", close: "}}}", endType: TokenType.TripleEchoEnd };
+    return { open: "{{{", close: "}}}" };
   }
   return null;
 }
@@ -924,21 +923,11 @@ function formatDynamicAttributeValue(
       continue;
     }
 
-    const segmentStart = token.start;
-    let segmentEnd = token.end;
-
-    i++;
-    while (i < range.end) {
-      const current = br.tokens[i];
-      segmentEnd = current.end;
-      if (current.type === echoInfo.endType) {
-        break;
-      }
-      i++;
-    }
+    const [next] = scanConstruct(br.tokens, i, range.end);
+    i = next - 1;
 
     output += formatEchoConstruct(
-      br.source.slice(segmentStart, segmentEnd),
+      br.source.slice(token.start, br.tokens[i].end),
       echoInfo.open,
       echoInfo.close,
       spacing,

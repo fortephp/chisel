@@ -2,21 +2,26 @@ import type { Doc, Options } from "prettier";
 import { doc } from "prettier";
 import type { WrappedNode } from "../types.js";
 import { TokenType } from "../lexer/types.js";
-import { NodeKind } from "../tree/types.js";
 import { isScriptLikeTag } from "../node-predicates.js";
 import { getEchoSpacingMode } from "./blade-options.js";
 import { replaceEndOfLine } from "./doc-utils.js";
-import { getEchoDelimiters, normalizeMultilineEchoIndentText } from "./echo-normalization.js";
+import {
+  getEchoDelimiters,
+  isEchoClosed,
+  normalizeMultilineEchoIndentText,
+} from "./echo-normalization.js";
 import { fullText } from "./utils.js";
 
 const { hardline } = doc.builders;
 
 export function printEcho(node: WrappedNode, options: Options): Doc {
+  if (!isEchoClosed(node)) {
+    return trimTrailingWhitespace(fullText(node));
+  }
+
   const spacing = getEchoSpacingMode(options);
   if (spacing === "preserve") {
-    const raw = isUnterminatedEchoAtEof(node)
-      ? trimTrailingWhitespace(fullText(node))
-      : fullText(node);
+    const raw = fullText(node);
     return shouldNormalizeMultilineEchoIndent(node, options)
       ? replaceEndOfLine(normalizeMultilineEchoIndentText(node, raw, options), hardline)
       : raw;
@@ -72,30 +77,6 @@ function shouldNormalizeMultilineEchoIndent(node: WrappedNode, options: Options)
     isScriptLikeTag(node.parent, options) &&
     (raw.includes("\n") || raw.includes("\r"))
   );
-}
-
-function isUnterminatedEchoAtEof(node: WrappedNode): boolean {
-  if (node.end !== node.source.length) {
-    return false;
-  }
-
-  const start = node.flat.tokenStart;
-  const end = start + node.flat.tokenCount;
-  const tokens = node.buildResult.tokens;
-  const endType =
-    node.kind === NodeKind.RawEcho
-      ? TokenType.RawEchoEnd
-      : node.kind === NodeKind.TripleEcho
-        ? TokenType.TripleEchoEnd
-        : TokenType.EchoEnd;
-
-  for (let i = start; i < end; i++) {
-    if (tokens[i].type === endType) {
-      return false;
-    }
-  }
-
-  return true;
 }
 
 function trimTrailingWhitespace(value: string): string {

@@ -1,6 +1,8 @@
 import type { Options } from "prettier";
 import { normalizeLineEndingsToLf } from "../string-utils.js";
+import { getEndType } from "../tree/construct-scanner.js";
 import { NodeKind } from "../tree/types.js";
+import type { WrappedNode } from "../types.js";
 import { dedentString } from "./utils.js";
 
 export interface EchoDelimiters {
@@ -19,6 +21,12 @@ export function getEchoDelimiters(node: { kind: unknown }): EchoDelimiters | nul
     default:
       return null;
   }
+}
+
+export function isEchoClosed(node: WrappedNode): boolean {
+  const { tokens } = node.buildResult;
+  const { tokenStart, tokenCount } = node.flat;
+  return tokens[tokenStart + tokenCount - 1].type === getEndType(tokens[tokenStart].type);
 }
 
 export function normalizeMultilineEchoIndentText(

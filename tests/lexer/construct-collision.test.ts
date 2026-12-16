@@ -53,22 +53,6 @@ describe("Echo Construct Collisions", () => {
     expect(tokens[4].type).toBe(TokenType.TripleEchoEnd);
     expect(tokens[5].type).toBe(TokenType.Text);
   });
-
-  test("directive inside echo", () => {
-    const source = "{{ $x @if($y) }}";
-    const result = tokenize(source, Directives.withDefaults());
-
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].reason).toBe(ErrorReason.ConstructCollision);
-
-    const tokens = result.tokens;
-    expect(tokens).toHaveLength(5);
-    expect(tokens[0].type).toBe(TokenType.EchoStart);
-    expect(tokens[1].type).toBe(TokenType.EchoContent);
-    expect(tokens[2].type).toBe(TokenType.Directive);
-    expect(tokens[3].type).toBe(TokenType.DirectiveArgs);
-    expect(tokens[4].type).toBe(TokenType.Text);
-  });
 });
 
 describe("Raw Echo Construct Collisions", () => {
@@ -159,21 +143,6 @@ describe("Partial Content Handling", () => {
     expect(content).toBe(' $var = "value"; ');
   });
 
-  test("no partial content when collision is immediate", () => {
-    const source = "{{ @if($x) }}";
-    const result = tokenize(source, Directives.withDefaults());
-
-    expect(result.errors).toHaveLength(1);
-
-    const tokens = result.tokens;
-    expect(tokens).toHaveLength(5);
-    expect(tokens[0].type).toBe(TokenType.EchoStart);
-    expect(tokens[1].type).toBe(TokenType.EchoContent);
-    expect(tokens[2].type).toBe(TokenType.Directive);
-    expect(tokens[3].type).toBe(TokenType.DirectiveArgs);
-    expect(tokens[4].type).toBe(TokenType.Text);
-  });
-
   test("user example: nested echo", () => {
     const source = "{{ $iAmEchoOne {{ $iAmEchoTwo }} }}";
     const result = tokenize(source, Directives.withDefaults());
@@ -247,15 +216,6 @@ describe("PHP Tag Construct Collisions", () => {
 });
 
 describe("Blade Block Construct Collisions", () => {
-  test("php block inside echo", () => {
-    const source = "{{ $var @php $x = 1; @endphp }}";
-    const result = tokenize(source, Directives.withDefaults());
-
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].reason).toBe(ErrorReason.ConstructCollision);
-    expect(result.tokens.length).toBeGreaterThan(0);
-  });
-
   test("verbatim block inside echo", () => {
     const source = "{{ $var @verbatim {{ raw }} @endverbatim }}";
     const result = tokenize(source, Directives.withDefaults());
@@ -264,22 +224,70 @@ describe("Blade Block Construct Collisions", () => {
     expect(result.errors[0].reason).toBe(ErrorReason.ConstructCollision);
     expect(result.tokens.length).toBeGreaterThan(0);
   });
+});
 
-  test("php block inside raw echo", () => {
-    const source = '{!! $html @php echo "test"; @endphp !!}';
-    const result = tokenize(source, Directives.withDefaults());
+describe("Directive Names Inside Echoes", () => {
+  const delimiters = [
+    { open: "{{", close: "}}", start: TokenType.EchoStart, end: TokenType.EchoEnd },
+    { open: "{!!", close: "!!}", start: TokenType.RawEchoStart, end: TokenType.RawEchoEnd },
+    { open: "{{{", close: "}}}", start: TokenType.TripleEchoStart, end: TokenType.TripleEchoEnd },
+  ];
 
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].reason).toBe(ErrorReason.ConstructCollision);
-    expect(result.tokens.length).toBeGreaterThan(0);
+  test.each(delimiters)(
+    "$open keeps any @name as content when closed",
+    ({ open, close, start, end }) => {
+      for (const name of ["l10n", "if", "php", "endphp", "verbatim", "endverbatim"]) {
+        const source = `${open} e(@${name}('x')) ${close}`;
+        const result = tokenize(source);
+
+        expect(result.errors, source).toEqual([]);
+        expect(
+          result.tokens.map((token) => token.type),
+          source,
+        ).toEqual([start, TokenType.EchoContent, end]);
+      }
+    },
+  );
+
+  test.each(delimiters)(
+    "$open recovers at the first directive when unclosed",
+    ({ open, start }) => {
+      const source = `${open} $x\n@if($y)\n{{ $z }}\n@endif`;
+      const result = tokenize(source);
+
+      expect(result.errors).toEqual([
+        { reason: ErrorReason.ConstructCollision, offset: source.indexOf("@if") },
+      ]);
+      expect(result.tokens.map((token) => token.type)).toEqual([
+        start,
+        TokenType.EchoContent,
+        TokenType.Directive,
+        TokenType.DirectiveArgs,
+        TokenType.Text,
+        TokenType.EchoStart,
+        TokenType.EchoContent,
+        TokenType.EchoEnd,
+        TokenType.Text,
+        TokenType.Directive,
+      ]);
+    },
+  );
+
+  test("an email address is not a recovery point for an unclosed echo", () => {
+    const source = "{{ $x\nmail me@if.com\n@if($y)\n@endif";
+    const result = tokenize(source);
+
+    expect(result.errors).toEqual([
+      { reason: ErrorReason.ConstructCollision, offset: source.indexOf("@if($y)") },
+    ]);
   });
 
-  test("verbatim block inside triple echo", () => {
-    const source = "{{{ $var @verbatim test @endverbatim }}}";
-    const result = tokenize(source, Directives.withDefaults());
+  test("recovering an unclosed echo discards errors found past the recovery point", () => {
+    const source = "{{ $x\n@if($y)\n// ?>\n@endif";
+    const result = tokenize(source);
 
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].reason).toBe(ErrorReason.ConstructCollision);
-    expect(result.tokens.length).toBeGreaterThan(0);
+    expect(result.errors).toEqual([
+      { reason: ErrorReason.ConstructCollision, offset: source.indexOf("@if") },
+    ]);
   });
 });

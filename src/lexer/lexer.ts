@@ -479,55 +479,21 @@ export class Lexer {
     }
   }
 
-  /**
-   * Detect if the current position starts a Blade/PHP construct.
-   * Used for construct collision detection inside echos.
-   */
-  private detectConstruct(): boolean {
-    if (this.pos >= this.len) return false;
-    const byte = this.src[this.pos];
+  private isEchoInterruption(): boolean {
+    return (
+      this.src.startsWith("{{", this.pos) ||
+      this.src.startsWith("{!!", this.pos) ||
+      this.phpTagStartLength(this.pos) > 0
+    );
+  }
 
-    // Triple echo: {{{
-    if (byte === "{" && this.peekAhead(1) === "{" && this.peekAhead(2) === "{") {
-      return true;
-    }
-
-    // Blade comment: {{--
-    if (
-      byte === "{" &&
-      this.peekAhead(1) === "{" &&
-      this.peekAhead(2) === "-" &&
-      this.peekAhead(3) === "-"
-    ) {
-      return true;
-    }
-
-    // Raw echo: {!!
-    if (byte === "{" && this.peekAhead(1) === "!" && this.peekAhead(2) === "!") {
-      return true;
-    }
-
-    // Echo: {{
-    if (byte === "{" && this.peekAhead(1) === "{") {
-      return true;
-    }
-
-    // Directive: @word
-    if (byte === "@" && this.pos + 1 < this.len) {
-      const next = this.src[this.pos + 1];
-      if (isAlpha(next.charCodeAt(0))) {
-        return true;
-      }
-    }
-
-    // PHP tag: <?php, <?=
-    if (byte === "<" && this.peekAhead(1) === "?") {
-      if (this.phpTagStartLength(this.pos) > 0) {
-        return true;
-      }
-    }
-
-    return false;
+  private isDirectiveLikeStart(): boolean {
+    return (
+      this.src[this.pos] === "@" &&
+      this.pos + 1 < this.len &&
+      isAlpha(this.src.charCodeAt(this.pos + 1)) &&
+      canStartBladeDirectiveAt(this.src, this.pos)
+    );
   }
 
   /**
@@ -2576,157 +2542,41 @@ export class Lexer {
 
   private scanEcho(): void {
     if (this.peek() === "{" && this.peekAhead(1) === "{" && this.peekAhead(2) === "{") {
-      this.scanTripleEcho();
+      this.scanEchoSpan("{{{", "}}}", TokenType.TripleEchoStart, TokenType.TripleEchoEnd);
       return;
     }
 
-    const start = this.pos;
-    this.emit(TokenType.EchoStart, start, start + 2);
-    this.pos += 2;
-
-    const contentStart = this.pos;
-
-    while (this.pos < this.len) {
-      const byte = this.src[this.pos];
-
-      if (byte === "'") {
-        this.pos++;
-        this.skipQuotedStringPrim("'");
-      } else if (byte === '"') {
-        this.pos++;
-        this.skipQuotedStringPrim('"');
-      } else if (byte === "`") {
-        this.pos++;
-        this.skipBacktickStringPrim();
-      } else if (byte === "<" && this.peekAhead(1) === "<" && this.peekAhead(2) === "<") {
-        this.pos += 3;
-        this.skipHeredocPrim();
-      } else if (byte === "/" && this.peekAhead(1) === "*") {
-        this.pos += 2;
-        this.skipBlockCommentPrim();
-      } else if (byte === "/" && this.peekAhead(1) === "/") {
-        this.pos += 2;
-        this.skipLineCommentWithWarnings();
-      } else if (byte === "#") {
-        this.pos++;
-        this.skipLineCommentWithWarnings();
-      } else if (byte === "{" || byte === "@" || byte === "<") {
-        // Construct collision detection
-        if (this.detectConstruct()) {
-          this.logError(ErrorReason.ConstructCollision, this.pos);
-          if (contentStart < this.pos) {
-            this.emit(TokenType.EchoContent, contentStart, this.pos);
-          }
-          this.state = this.returnState;
-          this.returnState = State.Data;
-          return;
-        }
-        this.pos++;
-      } else if (byte === "}" && this.peekAhead(1) === "}") {
-        if (contentStart < this.pos) {
-          this.emit(TokenType.EchoContent, contentStart, this.pos);
-        }
-        this.emit(TokenType.EchoEnd, this.pos, this.pos + 2);
-        this.pos += 2;
-        this.state = this.returnState;
-        this.returnState = State.Data;
-        return;
-      } else {
-        this.pos++;
-      }
-    }
-
-    // EOF
-    this.logError(ErrorReason.UnexpectedEof, this.len);
-    if (contentStart < this.pos) {
-      this.emit(TokenType.EchoContent, contentStart, this.pos);
-    }
-    this.pos = this.len;
-    this.state = this.returnState;
-    this.returnState = State.Data;
+    this.scanEchoSpan("{{", "}}", TokenType.EchoStart, TokenType.EchoEnd);
   }
 
   private scanRawEcho(): void {
-    const start = this.pos;
-    this.emit(TokenType.RawEchoStart, start, start + 3);
-    this.pos += 3;
-
-    const contentStart = this.pos;
-
-    while (this.pos < this.len) {
-      const byte = this.src[this.pos];
-
-      if (byte === "'") {
-        this.pos++;
-        this.skipQuotedStringPrim("'");
-      } else if (byte === '"') {
-        this.pos++;
-        this.skipQuotedStringPrim('"');
-      } else if (byte === "`") {
-        this.pos++;
-        this.skipBacktickStringPrim();
-      } else if (byte === "<" && this.peekAhead(1) === "<" && this.peekAhead(2) === "<") {
-        this.pos += 3;
-        this.skipHeredocPrim();
-      } else if (byte === "/" && this.peekAhead(1) === "*") {
-        this.pos += 2;
-        this.skipBlockCommentPrim();
-      } else if (byte === "/" && this.peekAhead(1) === "/") {
-        this.pos += 2;
-        this.skipLineCommentWithWarnings();
-      } else if (byte === "#") {
-        this.pos++;
-        this.skipLineCommentWithWarnings();
-      } else if (byte === "{" || byte === "@" || byte === "<") {
-        if (this.detectConstruct()) {
-          this.logError(ErrorReason.ConstructCollision, this.pos);
-          if (contentStart < this.pos) {
-            this.emit(TokenType.EchoContent, contentStart, this.pos);
-          }
-          this.state = this.returnState;
-          this.returnState = State.Data;
-          return;
-        }
-        this.pos++;
-      } else if (byte === "!" && this.peekAhead(1) === "!" && this.peekAhead(2) === "}") {
-        if (contentStart < this.pos) {
-          this.emit(TokenType.EchoContent, contentStart, this.pos);
-        }
-        this.emit(TokenType.RawEchoEnd, this.pos, this.pos + 3);
-        this.pos += 3;
-        this.state = this.returnState;
-        this.returnState = State.Data;
-        return;
-      } else {
-        this.pos++;
-      }
-    }
-
-    this.logError(ErrorReason.UnexpectedEof, this.len);
-    if (contentStart < this.pos) {
-      this.emit(TokenType.EchoContent, contentStart, this.pos);
-    }
-    this.pos = this.len;
-    this.state = this.returnState;
-    this.returnState = State.Data;
+    this.scanEchoSpan("{!!", "!!}", TokenType.RawEchoStart, TokenType.RawEchoEnd);
   }
 
-  private scanTripleEcho(): void {
-    const start = this.pos;
-    this.emit(TokenType.TripleEchoStart, start, start + 3);
-    this.pos += 3;
+  private scanEchoSpan(
+    open: string,
+    close: string,
+    startType: TokenType,
+    endType: TokenType,
+  ): void {
+    this.emit(startType, this.pos, this.pos + open.length);
+    this.pos += open.length;
 
     const contentStart = this.pos;
+    let firstDirective: { pos: number; errorCount: number } | null = null;
+    let isClosed = false;
 
     while (this.pos < this.len) {
       const byte = this.src[this.pos];
 
-      if (byte === "'") {
+      if (this.src.startsWith(close, this.pos)) {
+        isClosed = true;
+        break;
+      }
+
+      if (byte === "'" || byte === '"') {
         this.pos++;
-        this.skipQuotedStringPrim("'");
-      } else if (byte === '"') {
-        this.pos++;
-        this.skipQuotedStringPrim('"');
+        this.skipQuotedStringPrim(byte);
       } else if (byte === "`") {
         this.pos++;
         this.skipBacktickStringPrim();
@@ -2742,36 +2592,36 @@ export class Lexer {
       } else if (byte === "#") {
         this.pos++;
         this.skipLineCommentWithWarnings();
-      } else if (byte === "{" || byte === "@" || byte === "<") {
-        if (this.detectConstruct()) {
-          this.logError(ErrorReason.ConstructCollision, this.pos);
-          if (contentStart < this.pos) {
-            this.emit(TokenType.EchoContent, contentStart, this.pos);
-          }
-          this.state = this.returnState;
-          this.returnState = State.Data;
-          return;
-        }
-        this.pos++;
-      } else if (byte === "}" && this.peekAhead(1) === "}" && this.peekAhead(2) === "}") {
-        if (contentStart < this.pos) {
-          this.emit(TokenType.EchoContent, contentStart, this.pos);
-        }
-        this.emit(TokenType.TripleEchoEnd, this.pos, this.pos + 3);
-        this.pos += 3;
-        this.state = this.returnState;
-        this.returnState = State.Data;
-        return;
+      } else if (this.isEchoInterruption()) {
+        break;
       } else {
+        if (firstDirective === null && this.isDirectiveLikeStart()) {
+          firstDirective = { pos: this.pos, errorCount: this.errors.length };
+        }
         this.pos++;
       }
     }
 
-    this.logError(ErrorReason.UnexpectedEof, this.len);
+    if (!isClosed) {
+      if (firstDirective !== null) {
+        this.pos = firstDirective.pos;
+        this.errors.length = firstDirective.errorCount;
+      }
+      this.logError(
+        this.pos < this.len ? ErrorReason.ConstructCollision : ErrorReason.UnexpectedEof,
+        this.pos,
+      );
+    }
+
     if (contentStart < this.pos) {
       this.emit(TokenType.EchoContent, contentStart, this.pos);
     }
-    this.pos = this.len;
+
+    if (isClosed) {
+      this.emit(endType, this.pos, this.pos + close.length);
+      this.pos += close.length;
+    }
+
     this.state = this.returnState;
     this.returnState = State.Data;
   }
