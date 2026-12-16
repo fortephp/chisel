@@ -513,30 +513,15 @@ export class TreeBuilder {
 
   private processEchoSpan(endType: number, nodeKind: number): void {
     const startPos = this.pos;
-    this.pos++;
-
     const total = this.tokens.length;
-    while (this.pos < total) {
-      const type = this.tokens[this.pos].type;
-      if (type === endType) {
-        this.pos++;
-        break;
-      }
-      // Interrupted by another construct start
-      if (
-        type === TokenType.EchoStart ||
-        type === TokenType.RawEchoStart ||
-        type === TokenType.TripleEchoStart ||
-        type === TokenType.BladeCommentStart
-      ) {
-        // Emit what we have as text
-        this.addChild(createFlatNode(NodeKind.Text, 0, startPos, this.pos - startPos));
-        return;
-      }
-      this.pos++;
-    }
+    const tokenCount = Constructs.countConstructTokens(this.tokens, startPos, total);
+    this.pos += tokenCount;
 
-    this.addChild(createFlatNode(nodeKind, 0, startPos, this.pos - startPos));
+    const isClosed = this.tokens[this.pos - 1].type === endType;
+    const isInterrupted = !isClosed && this.pos < total;
+    this.addChild(
+      createFlatNode(isInterrupted ? NodeKind.Text : nodeKind, 0, startPos, tokenCount),
+    );
   }
 
   private createBlockNode(startPos: number, endTokenType: number, nodeKind: number): void {

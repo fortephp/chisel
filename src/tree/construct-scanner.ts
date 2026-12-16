@@ -51,6 +51,13 @@ export function scanConstruct(
   const endType = getEndType(tokens[pos].type);
   if (endType === null) return [pos + 1, 1];
 
+  if (isEchoStart(tokens[pos].type)) {
+    let next = pos + 1;
+    if (next < end && tokens[next].type === TokenType.EchoContent) next++;
+    if (next < end && tokens[next].type === endType) next++;
+    return [next, next - pos];
+  }
+
   let count = 1;
   pos++;
 

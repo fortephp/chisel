@@ -15,6 +15,7 @@ import {
 } from "../../plugins/types.js";
 import { resolveBladeSyntaxPlugins } from "../../plugins/runtime.js";
 import { NodeKind } from "../../tree/types.js";
+import { isEchoClosed } from "../echo-normalization.js";
 import { fullText } from "../utils.js";
 import {
   getEchoSpacingMode,
@@ -969,6 +970,7 @@ export async function formatEchoNode(node: WrappedNode, options: Options): Promi
   if (mode === "off") return null;
   if (!isPhpTargetEnabled(options, "echo")) return null;
   if (!isEchoNode(node)) return null;
+  if (!isEchoClosed(node)) return null;
   if (isEchoInAttributeLikeTextRun(node)) return null;
 
   const content = getEchoContent(node);
